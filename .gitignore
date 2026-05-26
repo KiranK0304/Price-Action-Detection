@@ -11,3 +11,4 @@ wheels/
 .env
 
 /test
+stress_test_outputs/
