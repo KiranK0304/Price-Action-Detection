@@ -16,21 +16,50 @@ def prices_to_ohlc(
         raise ValueError("wick_scale must be > 0")
 
     rng = np.random.default_rng(seed)
+    close_base = np.asarray(close_prices, dtype=float)
+
+    # Local movement drives volatility-aware texture.
+    local_move = np.abs(np.diff(close_base, prepend=close_base[0]))
+    move_baseline = np.maximum(1e-12, np.median(local_move) + 1e-12)
+    move_factor = 1.0 + np.minimum(3.0, local_move / move_baseline)
+
+    # Smooth volatility profile to create clustered intensity.
+    raw_vol = rng.uniform(0.7, 1.3, size=len(close_base))
+    kernel = np.array([0.15, 0.2, 0.3, 0.2, 0.15])
+    vol_cluster = np.convolve(raw_vol, kernel, mode="same")
 
     opens: list[float] = []
     highs: list[float] = []
     lows: list[float] = []
     closes: list[float] = []
 
-    previous_close = float(close_prices[0])
+    price_floor = max(1e-6, 0.2 * np.min(close_base))
+    previous_close = float(close_base[0])
 
-    for close_price in close_prices:
-        close_price = float(close_price)
-        open_price = previous_close
+    for i, target_close in enumerate(close_base):
+        target_close = float(target_close)
+        base_scale = max(1e-6, abs(target_close))
+        candle_scale = wick_scale * base_scale * move_factor[i] * vol_cluster[i]
 
-        wick = abs(rng.normal(loc=0.0, scale=wick_scale * close_price))
-        high_price = max(open_price, close_price) + wick
-        low_price = min(open_price, close_price) - wick
+        # Small body randomization keeps continuity but avoids rigid chaining.
+        open_jitter = rng.normal(0.0, 0.12 * candle_scale)
+        close_jitter = rng.normal(0.0, 0.08 * candle_scale)
+
+        open_price = max(price_floor, previous_close + open_jitter)
+        close_price = max(price_floor, target_close + close_jitter)
+
+        # Independent wick generation removes unrealistic symmetry.
+        upper_wick = abs(rng.normal(0.0, 0.55 * candle_scale)) + rng.uniform(0.0, 0.15 * candle_scale)
+        lower_wick = abs(rng.normal(0.0, 0.65 * candle_scale)) + rng.uniform(0.0, 0.15 * candle_scale)
+
+        body_high = max(open_price, close_price)
+        body_low = min(open_price, close_price)
+        high_price = body_high + upper_wick
+        low_price = max(1e-6, body_low - lower_wick)
+
+        # Enforce OHLC validity under all conditions.
+        high_price = max(high_price, body_high)
+        low_price = min(low_price, body_low)
 
         opens.append(open_price)
         highs.append(high_price)

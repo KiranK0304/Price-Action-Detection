@@ -3,6 +3,7 @@ from .generators import (
     generate_random_price_path,
     pad_pattern_with_random_context,
 )
+from .config import CupHandleParameterRanges, CupHandleSampleConfig, ValueRange
 from .noise import (
     apply_stochastic_realism,
     blend_pattern_with_randomness,
@@ -25,9 +26,12 @@ from .pipeline import (
     build_perturbed_cup_handle_ohlc,
     build_random_ohlc,
 )
-from .visualization import plot_comparison, plot_ohlc
+from .sampling import generate_cup_handle_sample, generate_random_cup_handle_sample
 
 __all__ = [
+    "ValueRange",
+    "CupHandleParameterRanges",
+    "CupHandleSampleConfig",
     "generate_random_price_path",
     "generate_cup_and_handle_path",
     "pad_pattern_with_random_context",
@@ -49,6 +53,6 @@ __all__ = [
     "build_random_ohlc",
     "build_cup_handle_ohlc",
     "build_perturbed_cup_handle_ohlc",
-    "plot_ohlc",
-    "plot_comparison",
+    "generate_cup_handle_sample",
+    "generate_random_cup_handle_sample",
 ]
