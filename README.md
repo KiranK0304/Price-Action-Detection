@@ -1,105 +1,136 @@
 # Price Action Detection
 
-This project is a synthetic market simulation system for generating cup-and-handle style OHLC price data. The current focus is building controllable synthetic samples that can later be labelled and used to train a detection model.
+This repository contains a synthetic market simulation engine that generates OHLC time series with embedded cup-and-handle structures.
 
-The simulator currently supports:
+Current scope:
+- controlled latent cup-and-handle geometry generation
+- configurable random context padding before/after the pattern
+- OHLC projection from latent close paths
+- structural perturbations that degrade idealized pattern symmetry
+- stochastic realism layers (random walk, Brownian motion, AR(1), volatility clustering)
+- stress testing with validation, logging, and grid visualization
 
-- latent cup-and-handle pattern generation
-- configurable geometry such as cup width, cup depth, handle width, handle depth, and padding
-- structural perturbations that make patterns less perfect
-- stochastic noise and market realism layers
-- OHLC candle projection
-- randomized sample generation for dataset creation
-- stress testing and visualization grids for quality inspection
-
-## Current Goal
-
-The main goal is to generate many synthetic cup-and-handle market samples with enough variation that a future model can learn useful pattern structure instead of memorizing a few ideal curves.
-
-This is still Phase 1. We are not training the model yet. We are building the data engine first.
+This project is currently focused on data generation (not model training).
 
 ## Project Structure
 
 ```text
 prices_simulation/
-  config.py                 # Parameter ranges and sample config objects
-  generators.py             # Latent price pattern generation
-  ohlc.py                   # Convert latent prices into OHLC candles
-  perturbations.py          # Structural deformation of patterns
-  sampling.py               # Main sample generation API
-  pipeline.py               # Older orchestration helpers
-  visualization.py          # Single-chart visualization helpers
-  noise/                    # Stochastic realism modules
-  testing/                  # Stress testing, validation, and grid visualization
+  __init__.py
+  config.py                 # Parameter ranges + sample config dataclasses
+  generators.py             # Latent close-path generation + padding
+  ohlc.py                   # Close-path -> OHLC conversion helpers
+  perturbations.py          # Structural pattern deformation modules
+  sampling.py               # Main sample generation APIs (recommended)
+  pipeline.py               # Legacy orchestration wrappers
+  visualization.py          # Single-sample plotting helpers (mplfinance)
+  noise/
+    __init__.py             # Stochastic realism pipeline
+    random_walk.py
+    brownian.py
+    autocorrelation.py
+    volatility.py
+    blending.py
+    difficulty.py           # Difficulty-scaled realism profile
+  testing/
+    stress_test.py          # Batch generation + validation + artifact output
+    validation.py           # Sample-level validation checks
+    grid_visualization.py   # Grid image renderer for sample inspection
 ```
 
-## Main Sample API
+## Main APIs
 
-Generate one randomized sample:
+### 1) Randomized sample generation (primary)
 
 ```python
 from prices_simulation import generate_random_cup_handle_sample
 
 sample = generate_random_cup_handle_sample(seed=42)
-
-df = sample["ohlc"]
-params = sample["parameters"]
-metadata = sample["metadata"]
 ```
 
-The returned `sample` contains:
+### 2) Fully controlled sample generation
+
+```python
+from prices_simulation import generate_cup_handle_sample
+
+sample = generate_cup_handle_sample(
+    seed=42,
+    difficulty=0.14,
+    noise_level=7.0,
+    cup_width=100,
+    handle_width=30,
+)
+```
+
+### Returned sample schema
 
 ```python
 {
-    "ohlc": df,
-    "latent_signal": signal,
-    "base_latent_signal": base_signal,
-    "difficulty": difficulty,
-    "parameters": {...},
-    "metadata": {...},
+    "ohlc": pd.DataFrame,              # Open/High/Low/Close with datetime index
+    "latent_signal": np.ndarray,       # final close values after enabled transforms
+    "base_latent_signal": np.ndarray,  # raw generated cup-and-handle close path
+    "difficulty": float,
+    "parameters": dict,                # resolved config used for this sample
+    "metadata": {
+        "seed": int | None,
+        "length": int,
+        "pattern": "cup_and_handle",
+    },
 }
 ```
 
-## Current Randomization
+## Generation Pipeline
 
-Randomized samples currently vary:
+For `generate_random_cup_handle_sample(...)`:
 
-- cup width
-- cup depth
-- handle width
-- handle depth
-- left and right padding
-- asymmetry
-- recovery curve
-- handle slope
-- handle oscillation
-- noise level
-- difficulty
+1. Sample parameters from `CupHandleParameterRanges`.
+2. Build latent cup-and-handle close path with optional context padding.
+3. Convert close path to OHLC candles.
+4. Optionally apply structural perturbations.
+5. Optionally apply stochastic realism.
+6. Return OHLC + metadata + resolved parameters.
 
-The default ranges live in:
+## Current Default Randomization Ranges
 
-```text
-prices_simulation/config.py
-```
+Defined in `prices_simulation/config.py` (`CupHandleParameterRanges`):
 
-Currently:
+- `difficulty`: `0.12` to `0.16`
+- `noise_level`: `6.0` to `8.0`
+- `cup_width`: `70` to `120`
+- `cup_depth`: `0.04` to `0.20`
+- `handle_width`: `10` to `50`
+- `handle_depth`: `0.01` to `0.10`
+- `left_padding`: `5` to `290`
+- `right_padding`: `5` to `190`
+- `left_peak`: `90` to `140`
+- `breakout_pct`: `-0.02` to `0.08`
+- `cup_asymmetry`: `-0.45` to `0.45`
+- `right_lip_offset`: `-0.06` to `0.03`
+- `recovery_curve`: `0.65` to `2.85`
+- `handle_slope`: `-0.04` to `0.09`
+- `handle_oscillation`: `0.0` to `0.018`
+- `pad_volatility`: `0.003` to `0.018`
 
-```python
-difficulty = 0.12 to 0.16
-noise_level = 4.0 to 6.0
-```
+## Difficulty and Noise Behavior
 
-## Running The Basic Pipeline
+- Difficulty is normalized/clamped to `[0, 1]` for module scaling.
+- At low difficulty, stochastic blending is weak and pattern geometry remains clearer.
+- As difficulty increases, perturbation amplitude and realism noise increase.
+- A high-difficulty threshold can trigger additional structure degradation.
 
-From the project root:
+## Running a Basic Sample
+
+From repo root:
 
 ```bash
 python main.py
 ```
 
-This generates one randomized sample and prints metadata plus the first few OHLC rows.
+This generates one reproducible sample (`seed=42`) and prints metadata plus OHLC head.
 
-## Visualizing One Sample
+## Visualization
+
+Single sample:
 
 ```python
 from prices_simulation import generate_random_cup_handle_sample
@@ -110,8 +141,6 @@ plot_ohlc(sample["ohlc"], title="Synthetic Cup and Handle")
 ```
 
 ## Stress Testing
-
-Stress testing is used to inspect simulator quality before generating training data.
 
 ```python
 from prices_simulation.testing import run_stress_test
@@ -127,62 +156,45 @@ summary = run_stress_test(
 print(summary)
 ```
 
-Stress test outputs are written to:
+Artifacts are written to:
 
 ```text
 stress_test_outputs/
   run_001/
-    grids/
+    grids/                 # periodic and final grid PNGs
     logs/
+      failures.jsonl       # validation errors / exceptions
+      summary.json         # run-level summary metadata
     metadata/
+      samples.jsonl        # per-sample compact records
 ```
 
-`stress_test_outputs/` is ignored by Git.
+## Validation Rules (Stress Test)
 
-## Validation
-
-The testing layer validates generated samples for:
-
-- valid OHLC structure
-- no NaNs
-- finite values only
-- positive prices
-- reasonable price ranges
+Validation checks include:
+- OHLC DataFrame existence and required columns
+- no NaN or non-finite values
+- strictly positive prices
+- OHLC body/wick consistency
+- bounded price-range ratio (default max 100x)
 - minimum sample length
 
-Invalid samples are logged and the stress test continues.
+Invalid samples are logged; the run continues.
 
-## Data Labelling Plan
+## Notes and Limitations
 
-Data labelling is the next major step. We will need labels that tell the future model where the cup-and-handle pattern exists inside the full padded sequence.
+- `pipeline.py` provides older helper wrappers; `sampling.py` is the recommended interface.
+- Segment boundaries used by structural perturbations are heuristic (proportion-based), not label-aware.
+- The system does not yet emit explicit supervised labels (cup start/end, handle window, breakout index).
 
-Planned labels may include:
+## Roadmap
 
-- pattern present or not present
-- cup start index
-- cup bottom index
-- cup right lip index
-- handle start index
-- handle end index
-- breakout index
-- bounding window for the full pattern
-- difficulty and noise metadata
+1. Add explicit pattern labels for supervised training.
+2. Improve segmentation from heuristic regions to geometry-aware labeling.
+3. Generate large labeled datasets.
+4. Train and evaluate initial pattern detection models.
+5. Compare synthetic-to-real transfer performance.
 
-The current generator already returns metadata and parameters, but it does not yet emit full training labels. That will be added soon.
+## Disclaimer
 
-## Model Plan
-
-The long-term plan is to train a model that can detect cup-and-handle patterns in OHLC market data.
-
-Near-term roadmap:
-
-1. Stabilize synthetic sample generation.
-2. Add explicit pattern labels.
-3. Generate large labelled datasets.
-4. Train an initial detection model.
-5. Evaluate model performance on synthetic stress cases.
-6. Later compare against real market data.
-
-## Notes
-
-This project is currently a simulator and data-generation framework. It is not financial advice and is not a trading system.
+This repository is a synthetic data generation project for research/development. It is not financial advice and not a trading system.

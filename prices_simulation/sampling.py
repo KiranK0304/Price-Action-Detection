@@ -59,6 +59,7 @@ def generate_cup_handle_sample(
     handle_oscillation: float = 0.0,
     pad_drift: float = 0.0002,
     pad_volatility: float = 0.008,
+    left_heavy_prob: float = 0.2,
     noise_level: float = 1.0,
     wick_scale: float = 0.01,
     start: str = "2025-01-01",
@@ -116,6 +117,7 @@ def generate_cup_handle_sample(
         pad_drift=config.pad_drift,
         pad_volatility=config.pad_volatility,
         seed=s_pattern,
+        left_heavy_prob=left_heavy_prob,
     )
 
     ohlc = add_time_index(prices_to_ohlc(base_signal, wick_scale=config.wick_scale, seed=s_ohlc), config.start, config.freq)

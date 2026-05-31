@@ -38,6 +38,7 @@ def pad_pattern_with_random_context(
     drift: float = 0.0002,
     volatility: float = 0.008,
     seed: int | None = None,
+    left_heavy_prob: float = 0.2,
 ) -> np.ndarray:
     """Pad a pattern with random market context before and after it."""
     if len(pattern) < 2:
@@ -50,7 +51,15 @@ def pad_pattern_with_random_context(
     rng = np.random.default_rng(seed)
     pattern = np.asarray(pattern, dtype=float)
 
-    front_len = int(left_padding) if left_padding is not None else int(rng.integers(min_pad, max_pad + 1))
+    # Optionally bias left padding to be much longer some fraction of the time.
+    if left_padding is not None:
+        front_len = int(left_padding)
+    else:
+        if rng.random() < float(left_heavy_prob):
+            front_len = int(rng.integers(max(min_pad, (min_pad + max_pad) // 2), max_pad + 1))
+        else:
+            front_len = int(rng.integers(min_pad, max_pad + 1))
+
     back_len = int(right_padding) if right_padding is not None else int(rng.integers(min_pad, max_pad + 1))
     if front_len < 0 or back_len < 0:
         raise ValueError("left_padding and right_padding must be >= 0")
@@ -101,6 +110,7 @@ def generate_cup_and_handle_path(
     pad_drift: float = 0.0002,
     pad_volatility: float = 0.008,
     seed: int | None = None,
+    left_heavy_prob: float = 0.2,
 ) -> np.ndarray:
     """Generate a synthetic close-price path that contains a cup-and-handle pattern."""
     if cup_points < 20:
@@ -159,4 +169,5 @@ def generate_cup_and_handle_path(
         drift=pad_drift,
         volatility=pad_volatility,
         seed=seed,
+        left_heavy_prob=left_heavy_prob,
     )
